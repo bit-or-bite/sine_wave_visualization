@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>扫雷游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            color: #333;
+        }
+
+        .game-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+            padding: 30px;
+            max-width: 800px;
+            width: 100%;
+            backdrop-filter: blur(10px);
+        }
+
+        .game-title {
+            text-align: center;
+            font-size: 32px;
+            font-weight: bold;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+
+        /* 菜单界面 */
+        .menu {
+            text-align: center;
+        }
+
+        .menu-title {
+            font-size: 28px;
+            color: #34495e;
+            margin-bottom: 40px;
+        }
+
+        .difficulty-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .menu-btn {
+            padding: 15px 30px;
+            font-size: 18px;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+        }
+
+        .menu-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(52, 152, 219, 0.3);
+        }
+
+        .menu-btn:active {
+            transform: translateY(0);
+        }
+
+        .menu-btn.easy {
+            background: linear-gradient(135deg, #2ecc71, #27ae60);
+        }
+
+        .menu-btn.medium {
+            background: linear-gradient(135deg, #f39c12, #d35400);
+        }
+
+        .menu-btn.hard {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+        }
+
+        .guide-btn {
+            background: linear-gradient(135deg, #9b59b6, #8e44ad);
+        }
+
+        /* 游戏界面 */
+        .game {
+            display: none;
+        }
+
+        .game-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            border: 1px solid #dee2e6;
+        }
+
+        .game-info {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .info-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .info-icon {
+            font-size: 24px;
+        }
+
+        .timer, .mine-counter {
+            font-family: 'Courier New', monospace;
+            background: #2c3e50;
+            color: #e74c3c;
+            padding: 8px 15px;
+            border-radius: 5px;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        .game-controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        .control-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            background: #3498db;
+            color: white;
+        }
+
+        .control-btn:hover {
+            background: #2980b9;
+        }
+
+        .control-btn.menu {
+            background: #95a5a6;
+        }
+
+        .control-btn.menu:hover {
+            background: #7f8c8d;
+        }
+
+        .game-board {
+            display: inline-block;
+            border: 2px solid #dee2e6;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #e9ecef;
+            margin: 0 auto;
+            display: block;
+        }
+
+        .board-row {
+            display: flex;
+        }
+
+        .cell {
+            width: 30px;
+            height: 30px;
+            border: 1px solid #dee2e6;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: 600;
+            cursor: pointer;
+            background: #f8f9fa;
+            transition: all 0.2s ease;
+            font-size: 16px;
+        }
+
+        .cell:hover:not(.revealed):not(.flagged) {
+            background: #e9ecef;
+            transform: scale(1.05);
+        }
+
+        .cell.revealed {
+            background: #dee2e6;
+            cursor: default;
+        }
+
+        .cell.mine {
+            background: #e74c3c;
+            color: white;
+        }
+
+        .cell.flagged {
+            background: #f39c12;
+            color: white;
+        }
+
+        /* 数字颜色 */
+        .cell.number-1 { color: #3498db; }
+        .cell.number-2 { color: #2ecc71; }
+        .cell.number-3 { color: #e74c3c; }
+        .cell.number-4 { color: #9b59b6; }
+        .cell.number-5 { color: #f39c12; }
+        .cell.number-6 { color: #1abc9c; }
+        .cell.number-7 { color: #34495e; }
+        .cell.number-8 { color: #7f8c8d; }
+
+        /* 游戏结果 */
+        .game-result {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            z-index: 1000;
+            display: none;
+        }
+
+        .result-title {
+            font-size: 28px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: #2c3e50;
+        }
+
+        .result-message {
+            font-size: 18px;
+            margin-bottom: 30px;
+            color: #34495e;
+        }
+
+        .result-buttons {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+        }
+
+        /* 游戏指南 */
+        .guide {
+            display: none;
+            max-height: 60vh;
+            overflow-y: auto;
+        }
+
+        .guide h2 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+
+        .guide h3 {
+            color: #34495e;
+            margin-top: 20px;
+            margin-bottom: 15px;
+        }
+
+        .guide p {
+            margin-bottom: 15px;
+            line-height: 1.6;
+        }
+
+        .guide ul {
+            margin-bottom: 20px;
+            padding-left: 20px;
+        }
+
+        .guide li {
+            margin-bottom: 8px;
+            line-height: 1.6;
+        }
+
+        .difficulty-levels {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+
+        .difficulty-card {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 4px solid #3498db;
+        }
+
+        .difficulty-card h4 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+
+        .difficulty-card.easy { border-left-color: #2ecc71; }
+        .difficulty-card.medium { border-left-color: #f39c12; }
+        .difficulty-card.hard { border-left-color: #e74c3c; }
+
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .game-container {
+                padding: 20px;
+            }
+
+            .game-title {
+                font-size: 24px;
+            }
+
+            .cell {
+                width: 25px;
+                height: 25px;
+                font-size: 14px;
+            }
+
+            .game-header {
+                flex-direction: column;
+                gap: 15px;
+                align-items: stretch;
+            }
+
+            .game-info {
+                justify-content: space-around;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .cell {
+                width: 22px;
+                height: 22px;
+                font-size: 12px;
+            }
+
+            .difficulty-buttons {
+                gap: 10px;
+            }
+
+            .menu-btn {
+                padding: 12px 20px;
+                font-size: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1 class="game-title">💣 扫雷游戏</h1>
+
+        <!-- 菜单界面 -->
+        <div class="menu" id="menu">
+            <h2 class="menu-title">选择难度</h2>
+            <div class="difficulty-buttons">
+                <button class="menu-btn easy" onclick="startGame('easy')">初级 (9×9, 10个地雷)</button>
+                <button class="menu-btn medium" onclick="startGame('medium')">中级 (16×16, 40个地雷)</button>
+                <button class="menu-btn hard" onclick="startGame('hard')">高级 (16×30, 99个地雷)</button>
+                <button class="menu-btn guide-btn" onclick="showGuide()">游戏指南</button>
+            </div>
+        </div>
+
+        <!-- 游戏界面 -->
+        <div class="game" id="game">
+            <div class="game-header">
+                <div class="game-info">
+                    <div class="info-item">
+                        <span class="info-icon">💣</span>
+                        <span class="mine-counter" id="mineCounter">0</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-icon">⏱️</span>
+                        <span class="timer" id="timer">0</span>
+                    </div>
+                </div>
+                <div class="game-controls">
+                    <button class="control-btn" onclick="restartGame()">重新开始</button>
+                    <button class="control-btn menu" onclick="showMenu()">返回菜单</button>
+                </div>
+            </div>
+            <div class="game-board" id="gameBoard"></div>
+        </div>
+
+        <!-- 游戏指南 -->
+        <div class="guide" id="guide">
+            <h2>🎮 扫雷游戏指南</h2>
+            
+            <h3>游戏规则</h3>
+            <p>扫雷是一款经典的单人益智游戏，目标是找出所有地雷的位置而不触发任何地雷。</p>
+            
+            <h3>游戏操作</h3>
+            <ul>
+                <li><strong>左键点击</strong>：翻开格子</li>
+                <li><strong>右键点击</strong>：标记或取消标记地雷（插上小旗子）</li>
+                <li><strong>双击</strong>：如果已标记的地雷数量等于周围数字，可以快速翻开周围未翻开的格子</li>
+            </ul>
+            
+            <h3>数字含义</h3>
+            <p>翻开的格子显示的数字表示其周围8个格子中地雷的数量。根据这些数字可以推断地雷的位置。</p>
+            
+            <h3>难度等级</h3>
+            <div class="difficulty-levels">
+                <div class="difficulty-card easy">
+                    <h4>初级</h4>
+                    <p>9×9 网格</p>
+                    <p>10个地雷</p>
+                    <p>适合初学者</p>
+                </div>
+                <div class="difficulty-card medium">
+                    <h4>中级</h4>
+                    <p>16×16 网格</p>
+                    <p>40个地雷</p>
+                    <p>挑战性适中</p>
+                </div>
+                <div class="difficulty-card hard">
+                    <h4>高级</h4>
+                    <p>16×30 网格</p>
+                    <p>99个地雷</p>
+                    <p>高难度挑战</p>
+                </div>
+            </div>
+            
+            <h3>游戏策略</h3>
+            <ul>
+                <li>从角落或边缘开始，这些位置的可能性较少</li>
+                <li>寻找"1-2-1"或"1-2-2-1"等模式，这些通常暗示地雷的位置</li>
+                <li>当数字等于周围已标记的地雷数时，可以安全地双击翻开周围格子</li>
+                <li>保持耐心，不要随意猜测，根据数字逻辑推理</li>
+            </ul>
+            
+            <h3>胜利条件</h3>
+            <p>成功找出所有地雷的位置（用旗子标记）并翻开所有安全的格子。</p>
+            
+            <div style="text-align: center; margin-top: 30px;">
+                <button class="control-btn" onclick="showMenu()">返回菜单</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 游戏结果弹窗 -->
+    <div class="game-result" id="gameResult">
+        <h2 class="result-title" id="resultTitle">游戏结束</h2>
+        <p class="result-message" id="resultMessage"></p>
+        <div class="result-buttons">
+            <button class="control-btn" onclick="restartGame()">再玩一次</button>
+            <button class="control-btn menu" onclick="showMenu()">返回菜单</button>
+        </div>
+    </div>
+
+    <script>
+        // 游戏状态
+        let gameState = {
+            difficulty: '',
+            rows: 0,
+            cols: 0,
+            mines: 0,
+            board: [],
+            revealed: [],
+            flagged: [],
+            gameStarted: false,
+            gameOver: false,
+            timer: 0,
+            timerInterval: null,
+            remainingMines: 0
+        };
+
+        // 难度配置
+        const difficultyConfig = {
+            easy: { rows: 9, cols: 9, mines: 10 },
+            medium: { rows: 16, cols: 16, mines: 40 },
+            hard: { rows: 16, cols: 30, mines: 99 }
+        };
+
+        // 显示菜单
+        function showMenu() {
+            document.getElementById('menu').style.display = 'block';
+            document.getElementById('game').style.display = 'none';
+            document.getElementById('guide').style.display = 'none';
+            document.getElementById('gameResult').style.display = 'none';
+            stopTimer();
+        }
+
+        // 显示游戏指南
+        function showGuide() {
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('game').style.display = 'none';
+            document.getElementById('guide').style.display = 'block';
+        }
+
+        // 开始游戏
+        function startGame(difficulty) {
+            gameState.difficulty = difficulty;
+            const config = difficultyConfig[difficulty];
+            gameState.rows = config.rows;
+            gameState.cols = config.cols;
+            gameState.mines = config.mines;
+            
+            initializeGame();
+            
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('guide').style.display = 'none';
+            document.getElementById('game').style.display = 'block';
+            document.getElementById('gameResult').style.display = 'none';
+            
+            updateMineCounter();
+        }
+
+        // 初始化游戏
+        function initializeGame() {
+            gameState.board = Array(gameState.rows).fill().map(() => Array(gameState.cols).fill(0));
+            gameState.revealed = Array(gameState.rows).fill().map(() => Array(gameState.cols).fill(false));
+            gameState.flagged = Array(gameState.rows).fill().map(() => Array(gameState.cols).fill(false));
+            gameState.gameStarted = false;
+            gameState.gameOver = false;
+            gameState.timer = 0;
+            gameState.remainingMines = gameState.mines;
+            
+            generateBoard();
+            renderBoard();
+            updateTimer();
+            updateMineCounter();
+        }
+
+        // 生成游戏板
+        function generateBoard() {
+            // 随机放置地雷
+            let minesPlaced = 0;
+            while (minesPlaced < gameState.mines) {
+                const row = Math.floor(Math.random() * gameState.rows);
+                const col = Math.floor(Math.random() * gameState.cols);
+                
+                if (gameState.board[row][col] !== -1) {
+                    gameState.board[row][col] = -1; // -1 表示地雷
+                    minesPlaced++;
+                }
+            }
+
+            // 计算每个格子周围的地雷数
+            for (let row = 0; row < gameState.rows; row++) {
+                for (let col = 0; col < gameState.cols; col++) {
+                    if (gameState.board[row][col] !== -1) {
+                        gameState.board[row][col] = countAdjacentMines(row, col);
+                    }
+                }
+            }
+        }
+
+        // 计算相邻格子的地雷数
+        function countAdjacentMines(row, col) {
+            let count = 0;
+            const directions = [
+                [-1, -1], [-1, 0], [-1, 1],
+                [0, -1],          [0, 1],
+                [1, -1],  [1, 0], [1, 1]
+            ];
+
+            for (const [dr, dc] of directions) {
+                const newRow = row + dr;
+                const newCol = col + dc;
+                
+                if (newRow >= 0 && newRow < gameState.rows && 
+                    newCol >= 0 && newCol < gameState.cols) {
+                    if (gameState.board[newRow][newCol] === -1) {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        // 渲染游戏板
+        function renderBoard() {
+            const boardElement = document.getElementById('gameBoard');
+            boardElement.innerHTML = '';
+
+            for (let row = 0; row < gameState.rows; row++) {
+                const rowElement = document.createElement('div');
+                rowElement.className = 'board-row';
+
+                for (let col = 0; col < gameState.cols; col++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+
+                    if (gameState.revealed[row][col]) {
+                        cell.classList.add('revealed');
+                        if (gameState.board[row][col] === -1) {
+                            cell.classList.add('mine');
+                            cell.textContent = '💣';
+                        } else if (gameState.board[row][col] > 0) {
+                            cell.classList.add(`number-${gameState.board[row][col]}`);
+                            cell.textContent = gameState.board[row][col];
+                        }
+                    } else if (gameState.flagged[row][col]) {
+                        cell.classList.add('flagged');
+                        cell.textContent = '🚩';
+                    }
+
+                    // 添加事件监听器
+                    cell.addEventListener('click', () => handleCellClick(row, col));
+                    cell.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        handleRightClick(row, col);
+                    });
+                    cell.addEventListener('dblclick', () => handleDoubleClick(row, col));
+
+                    rowElement.appendChild(cell);
+                }
+
+                boardElement.appendChild(rowElement);
+            }
+        }
+
+        // 处理左键点击
+        function handleCellClick(row, col) {
+            if (gameState.gameOver || gameState.revealed[row][col] || gameState.flagged[row][col]) {
+                return;
+            }
+
+            if (!gameState.gameStarted) {
+                startGameTimer();
+                gameState.gameStarted = true;
+            }
+
+            if (gameState.board[row][col] === -1) {
+                // 踩到地雷
+                revealAllMines();
+                gameOver(false);
+            } else {
+                // 翻开格子
+                revealCell(row, col);
+                checkWin();
+            }
+        }
+
+        // 处理右键点击
+        function handleRightClick(row, col) {
+            if (gameState.gameOver || gameState.revealed[row][col]) {
+                return;
+            }
+
+            gameState.flagged[row][col] = !gameState.flagged[row][col];
+            gameState.remainingMines += gameState.flagged[row][col] ? -1 : 1;
+            updateMineCounter();
+            renderBoard();
+        }
+
+        // 处理双击
+        function handleDoubleClick(row, col) {
+            if (gameState.gameOver || !gameState.revealed[row][col] || gameState.board[row][col] === 0) {
+                return;
+            }
+
+            const flagCount = countAdjacentFlags(row, col);
+            if (flagCount === gameState.board[row][col]) {
+                // 安全地翻开周围格子
+                const directions = [
+                    [-1, -1], [-1, 0], [-1, 1],
+                    [0, -1],          [0, 1],
+                    [1, -1],  [1, 0], [1, 1]
+                ];
+
+                let hitMine = false;
+                for (const [dr, dc] of directions) {
+                    const newRow = row + dr;
+                    const newCol = col + dc;
+                    
+                    if (newRow >= 0 && newRow < gameState.rows && 
+                        newCol >= 0 && newCol < gameState.cols) {
+                        if (!gameState.revealed[newRow][newCol] && !gameState.flagged[newRow][newCol]) {
+                            if (gameState.board[newRow][newCol] === -1) {
+                                hitMine = true;
+                                break;
+                            }
+                            revealCell(newRow, newCol);
+                        }
+                    }
+                }
+
+                if (hitMine) {
+                    revealAllMines();
+                    gameOver(false);
+                } else {
+                    checkWin();
+                }
+            }
+        }
+
+        // 计算相邻格子的旗子数
+        function countAdjacentFlags(row, col) {
+            let count = 0;
+            const directions = [
+                [-1, -1], [-1, 0], [-1, 1],
+                [0, -1],          [0, 1],
+                [1, -1],  [1, 0], [1, 1]
+            ];
+
+            for (const [dr, dc] of directions) {
+                const newRow = row + dr;
+                const newCol = col + dc;
+                
+                if (newRow >= 0 && newRow < gameState.rows && 
+                    newCol >= 0 && newCol < gameState.cols) {
+                    if (gameState.flagged[newRow][newCol]) {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        // 翻开格子
+        function revealCell(row, col) {
+            if (gameState.revealed[row][col] || gameState.flagged[row][col]) {
+                return;
+            }
+
+            gameState.revealed[row][col] = true;
+
+            // 如果是空白格子，递归翻开周围格子
+            if (gameState.board[row][col] === 0) {
+                const directions = [
+                    [-1, -1], [-1, 0], [-1, 1],
+                    [0, -1],          [0, 1],
+                    [1, -1],  [1, 0], [1, 1]
+                ];
+
+                for (const [dr, dc] of directions) {
+                    const newRow = row + dr;
+                    const newCol = col + dc;
+                    
+                    if (newRow >= 0 && newRow < gameState.rows && 
+                        newCol >= 0 && newCol < gameState.cols) {
+                        revealCell(newRow, newCol);
+                    }
+                }
+            }
+
+            renderBoard();
+        }
+
+        // 显示所有地雷
+        function revealAllMines() {
+            for (let row = 0; row < gameState.rows; row++) {
+                for (let col = 0; col < gameState.cols; col++) {
+                    if (gameState.board[row][col] === -1) {
+                        gameState.revealed[row][col] = true;
+                    }
+                }
+            }
+            renderBoard();
+        }
+
+        // 检查胜利条件
+        function checkWin() {
+            let revealedCount = 0;
+            const totalCells = gameState.rows * gameState.cols;
+            const safeCells = totalCells - gameState.mines;
+
+            for (let row = 0; row < gameState.rows; row++) {
+                for (let col = 0; col < gameState.cols; col++) {
+                    if (gameState.revealed[row][col]) {
+                        revealedCount++;
+                    }
+                }
+            }
+
+            if (revealedCount === safeCells) {
+                gameOver(true);
+            }
+        }
+
+        // 游戏结束
+        function gameOver(won) {
+            gameState.gameOver = true;
+            stopTimer();
+
+            const resultElement = document.getElementById('gameResult');
+            const resultTitle = document.getElementById('resultTitle');
+            const resultMessage = document.getElementById('resultMessage');
+
+            if (won) {
+                resultTitle.textContent = '🎉 恭喜你！';
+                resultMessage.textContent = `你成功找出了所有地雷！用时: ${gameState.timer}秒`;
+            } else {
+                resultTitle.textContent = '💥 游戏结束';
+                resultMessage.textContent = '很遗憾，你踩到了地雷！';
+            }
+
+            resultElement.style.display = 'block';
+        }
+
+        // 重新开始游戏
+        function restartGame() {
+            document.getElementById('gameResult').style.display = 'none';
+            initializeGame();
+        }
+
+        // 开始计时器
+        function startGameTimer() {
+            stopTimer();
+            gameState.timerInterval = setInterval(() => {
+                gameState.timer++;
+                updateTimer();
+            }, 1000);
+        }
+
+        // 停止计时器
+        function stopTimer() {
+            if (gameState.timerInterval) {
+                clearInterval(gameState.timerInterval);
+                gameState.timerInterval = null;
+            }
+        }
+
+        // 更新计时器显示
+        function updateTimer() {
+            document.getElementById('timer').textContent = gameState.timer;
+        }
+
+        // 更新地雷计数器
+        function updateMineCounter() {
+            document.getElementById('mineCounter').textContent = gameState.remainingMines;
+        }
+
+        // 页面加载完成后显示菜单
+        window.addEventListener('DOMContentLoaded', () => {
+            showMenu();
+        });
+    </script>
+</body>
+</html>

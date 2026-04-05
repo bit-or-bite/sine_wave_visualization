@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多QP GPU Direct RDMA通信可视化</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 28px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            margin-bottom: 20px;
+            font-size: 22px;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        .chart-container {
+            position: relative;
+            height: 350px;
+            margin: 20px 0;
+        }
+        .qp-status {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-left: 4px solid #3498db;
+        }
+        .qp-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+        }
+        .qp-card {
+            background: white;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            border-top: 3px solid #3498db;
+        }
+        .qp-card h3 {
+            margin-top: 0;
+            color: #3498db;
+            font-size: 16px;
+        }
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        .metric-label {
+            color: #666;
+        }
+        .metric-value {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .status-idle {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+        .status-sending {
+            background: #e8f5e8;
+            color: #2e7d32;
+        }
+        .status-receiving {
+            background: #fff3e0;
+            color: #ef6c00;
+        }
+        .status-error {
+            background: #ffebee;
+            color: #c62828;
+        }
+        .communication-flow {
+            background: #f5f5f5;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+        .sequence-diagram {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+        .timeline {
+            position: relative;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            min-height: 400px;
+        }
+        .participant {
+            width: 100px;
+            text-align: center;
+            font-weight: bold;
+            color: #34495e;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 2px solid #3498db;
+        }
+        .message-area {
+            flex: 1;
+            margin: 0 50px;
+            position: relative;
+        }
+        .message-line {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #ddd;
+            transform: translateX(-50%);
+        }
+        .message {
+            position: relative;
+            margin-bottom: 30px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            max-width: 45%;
+        }
+        .message.send {
+            margin-left: 0;
+            margin-right: auto;
+            border-left: 4px solid #3498db;
+        }
+        .message.receive {
+            margin-left: auto;
+            margin-right: 0;
+            border-right: 4px solid #2ecc71;
+        }
+        .message-time {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        .message-content {
+            font-size: 14px;
+        }
+        .message-arrow {
+            position: absolute;
+            top: 15px;
+            width: 40px;
+            height: 1px;
+            background: #3498db;
+        }
+        .message.send .message-arrow {
+            right: -40px;
+        }
+        .message.receive .message-arrow {
+            left: -40px;
+            background: #2ecc71;
+        }
+        .message-arrow::after {
+            content: '';
+            position: absolute;
+            top: -4px;
+            width: 0;
+            height: 0;
+            border-style: solid;
+        }
+        .message.send .message-arrow::after {
+            right: 0;
+            border-width: 5px 0 5px 8px;
+            border-color: transparent transparent transparent #3498db;
+        }
+        .message.receive .message-arrow::after {
+            left: 0;
+            border-width: 5px 8px 5px 0;
+            border-color: transparent #2ecc71 transparent transparent;
+        }
+        .qp-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        .qp-0 { background: #3498db; }
+        .qp-1 { background: #2ecc71; }
+        .qp-2 { background: #e74c3c; }
+        .qp-3 { background: #f39c12; }
+        .summary {
+            background: #f8f9fa;
+            border-left: 4px solid #3498db;
+            padding: 20px;
+            border-radius: 5px;
+            margin-top: 30px;
+        }
+        .summary-item {
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+        .highlight {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        .control-panel {
+            background: #f5f5f5;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        .btn-primary {
+            background: #3498db;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #2980b9;
+        }
+        .btn-success {
+            background: #2ecc71;
+            color: white;
+        }
+        .btn-success:hover {
+            background: #27ae60;
+        }
+        .btn-danger {
+            background: #e74c3c;
+            color: white;
+        }
+        .btn-danger:hover {
+            background: #c0392b;
+        }
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .status-online {
+            background: #2ecc71;
+        }
+        .status-offline {
+            background: #e74c3c;
+        }
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+            .flow-diagram {
+                flex-direction: column;
+                gap: 20px;
+            }
+            .arrow {
+                transform: rotate(90deg);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>多QP GPU Direct RDMA通信可视化</h1>
+        
+        <div class="control-panel">
+            <div class="controls">
+                <span><span class="status-indicator status-online"></span>可视化服务器状态: <strong>已连接</strong></span>
+                <button class="btn btn-primary" onclick="startMonitoring()">开始监控</button>
+                <button class="btn btn-success" onclick="clearData()">清除数据</button>
+                <button class="btn btn-danger" onclick="exportData()">导出数据</button>
+            </div>
+        </div>
+        
+        <div class="qp-status">
+            <h2>QP状态监控</h2>
+            <div class="qp-grid" id="qpStatusGrid">
+                <!-- QP状态卡片将动态生成 -->
+            </div>
+        </div>
+        
+        <div class="grid">
+            <div>
+                <h2>延迟性能 (毫秒)</h2>
+                <div class="chart-container">
+                    <canvas id="latencyChart"></canvas>
+                </div>
+            </div>
+            
+            <div>
+                <h2>吞吐量性能 (MB/s)</h2>
+                <div class="chart-container">
+                    <canvas id="throughputChart"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <div class="communication-flow">
+            <h2>通信流程时序图</h2>
+            <div class="sequence-diagram">
+                <div class="timeline" id="timeline">
+                    <div class="participant">发送端</div>
+                    <div class="message-area">
+                        <div class="message-line"></div>
+                        <!-- 消息将动态生成 -->
+                    </div>
+                    <div class="participant">接收端</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="summary">
+            <h2>性能总结</h2>
+            <div class="summary-item">✅ 当前活跃QP数量: <span class="highlight" id="activeQps">0</span></div>
+            <div class="summary-item">✅ 总通信次数: <span class="highlight" id="totalCommunications">0</span></div>
+            <div class="summary-item">✅ 平均延迟: <span class="highlight" id="avgLatency">0</span> ms</div>
+            <div class="summary-item">✅ 平均吞吐量: <span class="highlight" id="avgThroughput">0</span> MB/s</div>
+            <div class="summary-item">✅ 数据传输总量: <span class="highlight" id="totalData">0</span> MB</div>
+        </div>
+    </div>
+
+    <script>
+        // 全局数据存储
+        const dataStore = {
+            qps: [],
+            latencies: [],
+            throughputs: [],
+            totalCommunications: 0,
+            totalData: 0,
+            startTime: null,
+            messages: []  // 存储时序图消息
+        };
+
+        // 图表实例
+        let latencyChart = null;
+        let throughputChart = null;
+
+        // 初始化图表
+        function initCharts() {
+            // 延迟图表
+            const latencyCtx = document.getElementById('latencyChart').getContext('2d');
+            latencyChart = new Chart(latencyCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: []
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: '各QP延迟对比',
+                            font: { size: 16 }
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: '通信次数' }
+                        },
+                        y: {
+                            title: { display: true, text: '延迟 (ms)' },
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+
+            // 吞吐量图表
+            const throughputCtx = document.getElementById('throughputChart').getContext('2d');
+            throughputChart = new Chart(throughputCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: []
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: '各QP吞吐量对比',
+                            font: { size: 16 }
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: '通信次数' }
+                        },
+                        y: {
+                            title: { display: true, text: '吞吐量 (MB/s)' },
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        // 更新QP状态
+        function updateQPStatus(qpData) {
+            const grid = document.getElementById('qpStatusGrid');
+            grid.innerHTML = '';
+
+            qpData.forEach((qp, index) => {
+                const card = document.createElement('div');
+                card.className = 'qp-card';
+                
+                let statusClass = 'status-idle';
+                let statusText = '空闲';
+                
+                if (qp.lastOperation === 'send') {
+                    statusClass = 'status-sending';
+                    statusText = '发送中';
+                } else if (qp.lastOperation === 'receive') {
+                    statusClass = 'status-receiving';
+                    statusText = '接收中';
+                }
+                
+                card.innerHTML = `
+                    <h3>QP ${qp.id}</h3>
+                    <div class="metric">
+                        <span class="metric-label">状态:</span>
+                        <span class="status-badge ${statusClass}">${statusText}</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">接口:</span>
+                        <span class="metric-value">${qp.interface_id !== undefined ? qp.interface_id : 'N/A'}</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">最近延迟:</span>
+                        <span class="metric-value">${qp.latency ? qp.latency.toFixed(3) : '0'} ms</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">最近吞吐量:</span>
+                        <span class="metric-value">${qp.throughput ? qp.throughput.toFixed(2) : '0'} MB/s</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">通信次数:</span>
+                        <span class="metric-value">${qp.count}</span>
+                    </div>
+                `;
+                
+                grid.appendChild(card);
+            });
+        }
+
+        // 更新图表数据
+        function updateCharts() {
+            const labels = [];
+            const latencyDatasets = [];
+            const throughputDatasets = [];
+            
+            const colors = ['#3498db', '#2ecc71', '#e74c3c', '#f39c12', '#9b59b6', '#1abc9c'];
+            
+            dataStore.qps.forEach((qp, index) => {
+                if (qp.latencies.length > 0) {
+                    const color = colors[index % colors.length];
+                    
+                    latencyDatasets.push({
+                        label: `QP ${qp.id}`,
+                        data: qp.latencies,
+                        borderColor: color,
+                        backgroundColor: `${color}33`,
+                        borderWidth: 2,
+                        tension: 0.3
+                    });
+                    
+                    throughputDatasets.push({
+                        label: `QP ${qp.id}`,
+                        data: qp.throughputs,
+                        borderColor: color,
+                        backgroundColor: `${color}33`,
+                        borderWidth: 2,
+                        tension: 0.3
+                    });
+                }
+            });
+            
+            // 更新延迟图表
+            latencyChart.data.labels = Array.from({length: Math.max(...dataStore.qps.map(qp => qp.latencies.length), 1)}, (_, i) => i + 1);
+            latencyChart.data.datasets = latencyDatasets;
+            latencyChart.update();
+            
+            // 更新吞吐量图表
+            throughputChart.data.labels = Array.from({length: Math.max(...dataStore.qps.map(qp => qp.throughputs.length), 1)}, (_, i) => i + 1);
+            throughputChart.data.datasets = throughputDatasets;
+            throughputChart.update();
+        }
+
+        // 更新时序图
+        function updateTimeline() {
+            const messageArea = document.querySelector('.message-area');
+            
+            // 清空现有消息
+            const messages = messageArea.querySelectorAll('.message');
+            messages.forEach(msg => msg.remove());
+            
+            // 选择显示QP 0的通信过程（展示完整通信流程）
+            const qp0Messages = dataStore.messages.filter(msg => msg.qp_id === 0);
+            
+            // 限制显示的消息数量，避免太多消息
+            const displayMessages = qp0Messages.slice(-10);  // 只显示最近的10条消息
+            
+            displayMessages.forEach((msg) => {
+                const messageElement = document.createElement('div');
+                const messageClass = msg.operation === 'send' ? 'send' : 'receive';
+                messageElement.className = `message ${messageClass}`;
+                
+                const timeStr = new Date(msg.timestamp * 1000).toLocaleTimeString();
+                
+                messageElement.innerHTML = `
+                    <div class="message-time">${timeStr}</div>
+                    <div class="message-content">
+                        <span class="qp-indicator qp-${msg.qp_id}"></span>
+                        QP ${msg.qp_id} (接口${msg.interface_id !== undefined ? msg.interface_id : 'N/A'})
+                        <span style="float: right;">延迟: ${msg.latency_ms.toFixed(3)}ms</span>
+                    </div>
+                    <div class="message-arrow"></div>
+                `;
+                
+                messageArea.appendChild(messageElement);
+            });
+        }
+
+        // 更新总结信息
+        function updateSummary() {
+            const activeQps = dataStore.qps.filter(qp => qp.count > 0).length;
+            document.getElementById('activeQps').textContent = activeQps;
+            document.getElementById('totalCommunications').textContent = dataStore.totalCommunications;
+            
+            // 计算平均延迟和吞吐量
+            let totalLatency = 0;
+            let totalThroughput = 0;
+            let count = 0;
+            
+            dataStore.qps.forEach(qp => {
+                qp.latencies.forEach(latency => {
+                    totalLatency += latency;
+                    count++;
+                });
+                qp.throughputs.forEach(throughput => {
+                    totalThroughput += throughput;
+                });
+            });
+            
+            const avgLatency = count > 0 ? totalLatency / count : 0;
+            const avgThroughput = count > 0 ? totalThroughput / count : 0;
+            
+            document.getElementById('avgLatency').textContent = avgLatency.toFixed(3);
+            document.getElementById('avgThroughput').textContent = avgThroughput.toFixed(2);
+            document.getElementById('totalData').textContent = (dataStore.totalData / (1024 * 1024)).toFixed(2);
+        }
+
+        // 处理接收到的数据
+        function processData(data) {
+            const qpId = data.qp_id;
+            
+            // 确保QP存在
+            let qp = dataStore.qps.find(q => q.id === qpId);
+            if (!qp) {
+                qp = {
+                    id: qpId,
+                    latencies: [],
+                    throughputs: [],
+                    count: 0,
+                    lastOperation: null,
+                    latency: null,
+                    throughput: null,
+                    interface_id: data.interface_id  // 保存接口信息
+                };
+                dataStore.qps.push(qp);
+            }
+            
+            // 更新QP数据
+            qp.lastOperation = data.operation;
+            qp.latency = data.latency_ms;
+            qp.throughput = data.throughput_mbs;
+            qp.interface_id = data.interface_id;  // 更新接口信息
+            qp.latencies.push(data.latency_ms);
+            qp.throughputs.push(data.throughput_mbs);
+            qp.count++;
+            
+            // 更新全局统计
+            dataStore.totalCommunications++;
+            dataStore.totalData += data.message_size;
+            
+            // 添加消息到时序图
+            dataStore.messages.push({
+                qp_id: data.qp_id,
+                operation: data.operation,
+                latency_ms: data.latency_ms,
+                timestamp: data.timestamp
+            });
+            
+            // 更新UI
+            updateQPStatus(dataStore.qps);
+            updateCharts();
+            updateTimeline();
+            updateSummary();
+        }
+
+        // Socket.IO连接
+        let socket = null;
+        let isConnected = false;
+
+        function connectWebSocket() {
+            try {
+                console.log('正在连接Socket.IO服务器...');
+                socket = io('http://localhost:5001', {
+                    transports: ['websocket', 'polling'],
+                    reconnection: true,
+                    reconnectionAttempts: 5,
+                    reconnectionDelay: 1000
+                });
+                
+                socket.on('connect', function() {
+                    console.log('Socket.IO连接已建立');
+                    isConnected = true;
+                    document.querySelector('.status-indicator').className = 'status-indicator status-online';
+                });
+                
+                socket.on('data', function(data) {
+                    console.log('收到数据:', data);
+                    processData(data);
+                });
+                
+                socket.on('disconnect', function() {
+                    console.log('Socket.IO连接已断开');
+                    isConnected = false;
+                    document.querySelector('.status-indicator').className = 'status-indicator status-offline';
+                });
+                
+                socket.on('error', function(error) {
+                    console.error('Socket.IO错误:', error);
+                    isConnected = false;
+                    document.querySelector('.status-indicator').className = 'status-indicator status-offline';
+                });
+                
+            } catch (error) {
+                console.error('Socket.IO连接失败:', error);
+                isConnected = false;
+            }
+        }
+
+        // 开始监控
+        function startMonitoring() {
+            if (!socket || !isConnected) {
+                connectWebSocket();
+            } else {
+                console.log('Socket.IO已连接');
+            }
+        }
+
+        // 清除数据
+        function clearData() {
+            dataStore.qps = [];
+            dataStore.latencies = [];
+            dataStore.throughputs = [];
+            dataStore.totalCommunications = 0;
+            dataStore.totalData = 0;
+            dataStore.messages = [];
+            
+            updateQPStatus(dataStore.qps);
+            updateCharts();
+            updateTimeline();
+            updateSummary();
+        }
+
+        // 导出数据
+        function exportData() {
+            const exportData = {
+                timestamp: new Date().toISOString(),
+                totalCommunications: dataStore.totalCommunications,
+                totalDataMB: dataStore.totalData / (1024 * 1024),
+                qps: dataStore.qps
+            };
+            
+            const blob = new Blob([JSON.stringify(exportData, null, 2)], {type: 'application/json'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `rdma_stats_${new Date().getTime()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // 页面加载完成后初始化
+        window.onload = function() {
+            initCharts();
+            // 自动连接Socket.IO
+            console.log('页面初始化完成，正在自动连接服务器...');
+            connectWebSocket();
+        };
+    </script>
+</body>
+</html>
